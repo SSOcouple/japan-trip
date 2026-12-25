@@ -1,6 +1,7 @@
 import { pin } from './pins.js';
 
 const JAPAN = { north: 45.8, south: 24, west: 122.8, east: 146 };
+const inJapan = (lat, lng) => lat > JAPAN.south && lat < JAPAN.north && lng > JAPAN.west && lng < JAPAN.east;
 
 export class GoogleError extends Error {
   constructor(code, cause) { super(code, { cause }); this.code = code; }
@@ -36,17 +37,19 @@ export function createGoogle(key) {
   }
 
   return {
-    async search(query) {
+    /** near 를 주면 그 도시에 가까운 곳을 먼저 찾는다. */
+    async search(query, near) {
       const { Place } = await places();
       let found;
       try {
         ({ places: found } = await Place.searchByText({
-          textQuery: query, language: 'ko', region: 'jp', maxResultCount: 6, locationRestriction: JAPAN,
+          textQuery: query, language: 'ko', region: 'jp', maxResultCount: 6,
+          ...(near ? { locationBias: { center: { lat: near.lat, lng: near.lng }, radius: 30000 } } : { locationRestriction: JAPAN }),
           fields: ['id', 'displayName', 'formattedAddress', 'location', 'primaryType', 'primaryTypeDisplayName', 'types'],
         }));
       } catch (err) { throw toError(err); }
       return (found ?? [])
-        .filter(p => p.location && !/대한민국|South Korea/.test(p.formattedAddress ?? ''))
+        .filter(p => p.location && inJapan(p.location.lat(), p.location.lng()) && !/대한민국|South Korea/.test(p.formattedAddress ?? ''))
         .map(p => ({
           placeId: p.id, name: p.displayName ?? '', address: (p.formattedAddress ?? '').replace(/^일본\s*/, ''),
           lat: p.location.lat(), lng: p.location.lng(),

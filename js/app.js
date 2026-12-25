@@ -1,10 +1,10 @@
 import { MAPS_KEY, API_URL } from './config.js';
-import { CITIES, REGIONS, cityById, nearestCity } from './cities.js';
+import { CITIES, REGIONS, cityById } from './cities.js';
 import { CATEGORIES, categoryById, iconFor } from './categories.js';
-import { findSameBrand } from './franchise.js';
 import { h, safeLink } from './dom.js';
 import { japanMap } from './japan-map.js';
-import { openEditor } from './editor.js';
+import { openAdder } from './adder.js';
+import { openEditor, openRemover } from './editor.js';
 import { messageFor } from './messages.js';
 
 const app = document.getElementById('app');
@@ -58,7 +58,7 @@ const notice = (home = true) => [
   state.stale && h('p', { class: 'notice warn' }, '연결이 안 되어 마지막으로 본 목록을 보여줍니다.'),
 ];
 
-const addButton = city => h('button', { type: 'button', class: 'add', disabled: state.loading, onclick: () => edit({ city }) }, '장소 추가');
+const addButton = city => h('button', { type: 'button', class: 'add', disabled: state.loading, onclick: () => add(city) }, '장소 추가');
 
 /* ---------- 일본 지도 ---------- */
 
@@ -239,8 +239,8 @@ function openCard(p) {
       p.chain && h('p', { class: 'branches' }, '지점이 여러 곳 있습니다. ',
         h('a', { target: '_blank', rel: 'noopener', href: mapsSearch(`${p.brand || p.name} ${city.name}`) }, `${city.name}의 다른 지점 찾기`)),
       h('div', { class: 'manage' },
-        h('button', { type: 'button', onclick: () => edit({ place: p }) }, '수정'),
-        h('button', { type: 'button', onclick: () => edit({ place: p, remove: true }) }, '삭제'))));
+        h('button', { type: 'button', onclick: () => edit(p) }, '수정'),
+        h('button', { type: 'button', onclick: () => remove(p) }, '삭제'))));
   card = { id: p.id, version: JSON.stringify(p), el };
   app.append(el);
   el.focus({ preventScroll: true });
@@ -262,17 +262,38 @@ function openCard(p) {
 
 /* ---------- 추가, 수정, 삭제 ---------- */
 
-function edit(options) {
-  openEditor({
-    ...options, store, google, demo,
-    sameBrand: q => findSameBrand(state.places, q),
-    nearestCity,
-    onSaved(place, { replaced } = {}) {
-      state.places = [...state.places.filter(p => p.id !== place.id && p.id !== replaced), place];
-      toast(options.place ? '수정했습니다' : `${cityById(place.city).name}에 추가했습니다`);
-      go(`#/city/${place.city}/${encodeURIComponent(place.id)}`);
+const common = { store, google, demo, places: () => state.places };
+const keep = (place, replaced) => { state.places = [...state.places.filter(p => p.id !== place.id && p.id !== replaced), place]; };
+
+function add(city) {
+  openAdder({
+    ...common, city,
+    onSaved(items) { for (const { place, replaced } of items) keep(place, replaced); },
+    onDone(items) {
+      const [first] = items.map(x => x.place);
+      const oneCity = items.every(x => x.place.city === first.city);
+      toast(items.length > 1 ? `${items.length}곳을 추가했습니다` : `${cityById(first.city).name}에 추가했습니다`);
+      go(items.length === 1 ? `#/city/${first.city}/${encodeURIComponent(first.id)}` : oneCity ? `#/city/${first.city}` : '#/');
     },
-    onRemoved(place) {
+    onClose: render, // 일부만 저장하고 닫아도 저장한 곳이 보이게 한다
+  });
+}
+
+function edit(place) {
+  openEditor({
+    ...common, place,
+    onSaved(saved, replaced) {
+      keep(saved, replaced);
+      toast('수정했습니다');
+      go(`#/city/${saved.city}/${encodeURIComponent(saved.id)}`);
+    },
+  });
+}
+
+function remove(place) {
+  openRemover({
+    ...common, place,
+    onRemoved() {
       state.places = state.places.filter(p => p.id !== place.id);
       toast('삭제했습니다');
       go(state.places.some(p => p.city === place.city) ? `#/city/${place.city}` : '#/');

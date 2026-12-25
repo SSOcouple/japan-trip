@@ -54,7 +54,8 @@ export function createDemo() {
   const google = {
     async search(query) {
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-      return all.filter(d => words.some(w => `${d.name} ${d.official}`.toLowerCase().includes(w)))
+      const score = d => words.filter(w => `${d.name} ${d.official}`.toLowerCase().includes(w)).length;
+      return all.filter(score).sort((a, b) => score(b) - score(a))
         .map(d => ({ placeId: `demo-${d.id}`, name: d.name, address: d.address, lat: d.lat, lng: d.lng, primaryType: TYPES[d.sub] ?? 'restaurant', types: [], typeLabel: '' }));
     },
     async details(placeId) {
