@@ -35,14 +35,14 @@
 
 ## 4. 요금이 나오지 않게 하루 한도 걸기
 
-각 API의 **할당량** 화면에서 하루(per day) 한도를 낮춥니다. 월 무료 한도를 31일로 나눈 값보다 작게 잡은 것입니다.
+각 API의 **할당량** 화면에서 하루(per day) 한도를 낮춥니다. 한 달 내내 다 써도 무료 범위의 3분의 1에서 3분의 2 정도만 쓰도록 여유 있게 잡았습니다.
 
-| API | 항목 | 하루 한도 | 월 무료 |
-|---|---|---|---|
-| Maps JavaScript API | 지도 열기 (Map loads) | 300 | 10,000 |
-| Places API (New) | 장소 검색 (SearchText) | 150 | 5,000 |
-| Places API (New) | 장소 정보 (GetPlace) | 150 | 5,000 |
-| Places API (New) | 사진 (GetPhotoMedia) | 32 | 1,000 |
+| API | 항목 | 하루 한도 | 31일 내내 다 쓰면 | 월 무료 |
+|---|---|---|---|---|
+| Maps JavaScript API | 지도 열기 (Map loads) | 100 | 3,100 | 10,000 |
+| Places API (New) | 장소 검색 (SearchText) | 50 | 1,550 | 5,000 |
+| Places API (New) | 장소 정보 (GetPlace) | 80 | 2,480 | 5,000 |
+| Places API (New) | 사진 (GetPhotoMedia) | 20 | 620 | 1,000 |
 
 한도를 다 쓰면 그날은 사진 대신 아이콘이 나오고, 검색은 다음 날 다시 됩니다. 요금표가 바뀔 수 있으니 [구글 요금표](https://developers.google.com/maps/billing-and-pricing/pricing)를 한 번 확인하세요.
 
