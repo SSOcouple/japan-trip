@@ -1,0 +1,254 @@
+// 실제 브라우저로 휴대폰 크기에서 확인한다. 실행: npm run e2e
+const { chromium } = require('playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const server = http.createServer((req, res) => {
+  const file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  fs.readFile(file, (err, body) => { res.writeHead(err ? 404 : 200, { 'content-type': TYPES[path.extname(file)] ?? 'text/plain' }); res.end(body); });
+});
+
+const FAKE_GOOGLE = `(() => {
+  const calls = window.__calls = { search: 0, details: 0, location: 0, photo: 0, maps: 0 };
+  const cat = {
+    A: { displayName: '이치란 도톤보리점', formattedAddress: '일본 오사카', lat: 34.6693, lng: 135.5030, primaryType: 'ramen_restaurant' },
+    B: { displayName: '이치란 난바점', formattedAddress: '일본 오사카 난바', lat: 34.6650, lng: 135.5010, primaryType: 'ramen_restaurant' },
+    K: { displayName: '이치란 서울', formattedAddress: '대한민국 서울', lat: 37.5, lng: 127, primaryType: 'ramen_restaurant' },
+  };
+  const pt = d => ({ lat: () => d.lat, lng: () => d.lng });
+  class Place {
+    constructor({ id }) { this.id = id; }
+    static async searchByText({ textQuery }) {
+      calls.search++;
+      if (textQuery === 'quota') throw Object.assign(new Error('RESOURCE_EXHAUSTED'), { code: 'RESOURCE_EXHAUSTED' });
+      return { places: Object.entries(cat).map(([id, d]) => ({ id, ...d, location: pt(d), types: [] })) };
+    }
+    async fetchFields({ fields }) {
+      const d = cat[this.id] ?? cat.A;
+      if (fields.includes('photos')) { calls.details++; this.photos = [{ authorAttributions: [{ displayName: 'Yuki', uri: 'https://maps.google.com/x' }], getURI: () => { calls.photo++; return this.id === 'B' ? 'https://photo.test/broken.png' : 'https://photo.test/ok.png'; } }]; }
+      if (fields.includes('location')) calls.location++;
+      Object.assign(this, { displayName: d.displayName, formattedAddress: d.formattedAddress, googleMapsURI: 'https://maps.google.com/?cid=1', location: pt(d) });
+    }
+  }
+  class LatLng { constructor(a, b) { this.a = a; this.b = b; } }
+  class LatLngBounds { extend() {} }
+  class OverlayView {
+    static preventMapHitsFrom() {}
+    setMap(m) { if (m) { this.m = m; this.onAdd(); this.draw(); } else this.onRemove(); }
+    getPanes() { return { overlayMouseTarget: this.m.el }; }
+    getProjection() { return { fromLatLngToDivPixel: () => ({ x: 100, y: 100 }) }; }
+  }
+  class GMap { constructor(el) { calls.maps++; this.el = el; } fitBounds() {} setCenter() {} setZoom() {} panBy() {} }
+  const libs = { places: { Place }, maps: { Map: GMap, OverlayView }, core: { LatLng, LatLngBounds } };
+  window.google = { maps: { importLibrary: async n => libs[n] } };
+  window.__googleReady();
+})()`;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+async function open(browser, base, { live, api, width = 390, height = 844 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  await ctx.route(/fonts\.g|tile\.openstreetmap/, r => r.abort());
+  if (live) {
+    await ctx.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const MAPS_KEY='k'; export const API_URL='https://script.test/exec';" }));
+    await ctx.route('https://maps.googleapis.com/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE }));
+    await ctx.route('https://photo.test/ok.png', r => r.fulfill({ contentType: 'image/png', body: PNG }));
+    await ctx.route('https://photo.test/broken.png', r => r.fulfill({ status: 429, body: '' }));
+    await ctx.route('https://script.test/**', r => api(r));
+  }
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  await page.goto(base);
+  await page.waitForSelector('.line');
+  return page;
+}
+
+function fakeSheet(places = []) {
+  const s = { places, writes: [], down: false };
+  s.handle = async route => {
+    if (s.down) return route.abort();
+    const reply = data => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(data) });
+    if (route.request().method() === 'GET') return reply({ ok: true, places: s.places });
+    const b = JSON.parse(route.request().postData());
+    s.writes.push(b);
+    if (b.passcode !== 'fuji77') return reply({ ok: false, error: 'passcode' });
+    if (b.action === 'add') { const p = { ...b.place, id: 'n' + s.places.length }; s.places = [...s.places, p]; return reply({ ok: true, place: p }); }
+    if (b.action === 'update') { const p = { ...b.place, id: b.id }; s.places = s.places.map(x => (x.id === b.id ? p : x)); return reply({ ok: true, place: p }); }
+    if (b.action === 'delete') s.places = s.places.filter(x => x.id !== b.id);
+    return reply({ ok: true });
+  };
+  return s;
+}
+const saved = (over = {}) => ({ id: 's1', placeId: 'A', name: '이치란', city: 'osaka', category: 'food', sub: '라멘', link: '', chain: true, brand: '이치란', lat: 34.66, lng: 135.5, coordAt: new Date().toISOString(), addedAt: '', ...over });
+const text = (p, sel) => p.locator(sel).innerText();
+
+const tests = {
+  async 'the Japan map shows only cities with places, and opens a city'(b, base) {
+    const p = await open(b, base);
+    assert.deepEqual(await p.locator('.sign-mini span').allInnerTexts(), ['삿포로', '도쿄', '교토', '오사카', '후쿠오카']);
+    await p.locator('.sign-mini', { hasText: '오사카' }).tap();
+    assert.equal(await text(p, '.sign h1'), '오사카');
+    await p.waitForSelector('.pin');
+    assert.equal(await p.locator('.pin').count(), 3);
+    await p.locator('.filters button', { hasText: '상점' }).tap();
+    assert.deepEqual(await p.locator('.row-name').allInnerTexts(), ['돈키호테 도톤보리점']);
+    await p.waitForFunction(() => document.querySelectorAll('.pin').length === 1);
+    await p.locator('.band .next').tap();
+    assert.equal(await text(p, '.sign h1'), '후쿠오카');
+    assert.equal(await p.locator('.filters button[aria-pressed="true"]').innerText(), '전체1');
+    return p;
+  },
+  async 'a card opens from the list and from a pin, and the back button closes it'(b, base) {
+    const p = await open(b, base);
+    await p.locator('.stations a', { hasText: '도쿄' }).tap();
+    await p.locator('.rows a', { hasText: '후카가와' }).tap();
+    assert.match(await text(p, '.card'), /深川釜匠[\s\S]*바지락밥[\s\S]*시라카와 2-1-13/);
+    await p.goBack();
+    await p.waitForSelector('.card', { state: 'detached' });
+    await p.locator('.pin[aria-label="센소지"]').tap();
+    assert.equal(await text(p, '.card h2'), '센소지');
+    await p.goBack(); await p.goBack();
+    await p.waitForSelector('.home');
+    return p;
+  },
+  async 'nothing spills sideways and the chosen pin stays visible on small phones'(b, base) {
+    const pages = await Promise.all([[320, 568], [360, 740], [430, 932]].map(async ([width, height]) => {
+      const p = await open(b, base, { width, height });
+      const spill = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      assert.equal(await spill(), 0);
+      const signs = await p.locator('.sign-mini').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, innerWidth]; }));
+      for (const [l, r, w] of signs) assert.ok(l >= 0 && r <= w, `sign off screen at ${width}`);
+      await p.locator('.stations a', { hasText: '도쿄' }).tap();
+      await p.waitForSelector('.pin');
+      await p.locator('.rows a', { hasText: '아부라소바' }).tap();
+      await p.waitForSelector('.pin.selected');
+      await p.waitForTimeout(400);
+      assert.equal(await spill(), 0);
+      const [pin, card, map] = await p.evaluate(() => ['.pin.selected .pin-icon', '.card', '.map'].map(s => document.querySelector(s).getBoundingClientRect().toJSON()));
+      assert.ok(pin.bottom <= card.top && pin.top >= map.top, `pin hidden at ${width}: ${JSON.stringify([pin.top, pin.bottom, card.top])}`);
+      return p;
+    }));
+    return pages[0];
+  },
+  async 'adding by name fills in the kind and city'(b, base) {
+    const p = await open(b, base);
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', '도쿄 타워'); await p.locator('.search button').tap();
+    await p.locator('.candidates label', { hasText: '도쿄 타워' }).tap();
+    assert.equal(await p.inputValue('#f-city'), 'tokyo');
+    assert.equal(await p.inputValue('#f-sub'), '전망대');
+    await p.fill('#f-name', '<img src=x onerror=alert(1)>');
+    await p.locator('.editor .primary').tap();
+    assert.equal(await text(p, '.card h2'), '<img src=x onerror=alert(1)>');
+    assert.equal(await p.locator('.card h2 img').count(), 0);
+    return p;
+  },
+  async 'a pasted link asks for the name and is kept as the source'(b, base) {
+    const p = await open(b, base);
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', 'https://www.instagram.com/p/abc/'); await p.locator('.search button').tap();
+    assert.equal(await p.inputValue('#f-link'), 'https://www.instagram.com/p/abc/');
+    assert.match(await text(p, '.results'), /가게 이름을 넣어주세요/);
+    return p;
+  },
+  async 'wrong passcode keeps what was typed, the right one saves'(b, base) {
+    const sheet = fakeSheet();
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    assert.match(await text(p, '.empty'), /아직 저장한 장소가 없습니다/);
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', '이치란'); await p.locator('.search button').tap();
+    await p.waitForSelector('.candidates');
+    assert.equal(await p.locator('.candidates label').count(), 2, 'places in Korea are left out');
+    await p.locator('.candidates label', { hasText: '도톤보리' }).tap();
+    assert.equal(await p.inputValue('#f-brand'), '이치란');
+    await p.fill('#f-name', '이치란 본관');
+    await p.fill('#f-pass', 'wrong'); await p.locator('.editor .primary').tap();
+    await p.waitForFunction(() => /비밀번호가 맞지 않습니다/.test(document.querySelector('.error').textContent));
+    assert.equal(await p.inputValue('#f-name'), '이치란 본관');
+    await p.fill('#f-link', 'javascript:alert(1)'); await p.fill('#f-pass', 'fuji77'); await p.locator('.editor .primary').tap();
+    assert.match(await text(p, '.error'), /https/);
+    await p.fill('#f-link', ''); await p.locator('.editor .primary').tap();
+    await p.waitForSelector('.card img');
+    assert.equal(sheet.places[0].name, '이치란 본관');
+    const stored = JSON.stringify(sheet.places[0]);
+    assert.ok(!stored.includes('도톤보리점') && !stored.includes('일본 오사카'), 'Google name and address are not stored');
+    return p;
+  },
+  async 'a second branch in the same city replaces the first'(b, base) {
+    const sheet = fakeSheet([saved()]);
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', '이치란 난바'); await p.locator('.search button').tap();
+    await p.locator('.candidates label', { hasText: '난바점' }).tap();
+    await p.fill('#f-pass', 'fuji77'); await p.locator('.editor .primary').tap();
+    assert.match(await text(p, '.conflict'), /오사카에 같은 프랜차이즈가 이미 있습니다/);
+    assert.equal(sheet.places.length, 1);
+    await p.locator('.conflict .primary').tap();
+    await p.waitForSelector('.card');
+    assert.deepEqual(sheet.places.map(x => x.placeId), ['B']);
+    assert.equal(await p.locator('.row-name').count(), 1);
+    return p;
+  },
+  async 'photo is requested only when a card opens, once, with a fallback icon'(b, base) {
+    const sheet = fakeSheet([saved(), saved({ id: 's2', placeId: 'B', name: '난바', brand: '', chain: false })]);
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    await p.locator('.stations a').tap(); await p.waitForSelector('.pin');
+    assert.deepEqual(await p.evaluate(() => [window.__calls.photo, window.__calls.details]), [0, 0]);
+    await p.locator('.rows a').first().tap(); await p.waitForSelector('.card img');
+    assert.match(await text(p, '.card figcaption'), /Yuki/);
+    await p.locator('.card .close').tap(); await p.locator('.rows a').first().tap(); await p.waitForSelector('.card img');
+    assert.equal(await p.evaluate(() => window.__calls.photo), 1);
+    await p.locator('.card .close').tap(); await p.locator('.rows a').nth(1).tap();
+    await p.waitForFunction(() => window.__calls.photo === 2 && document.querySelector('.card .photo.none'));
+    assert.equal(await p.evaluate(() => window.__calls.maps), 1, 'one map load per visit');
+    return p;
+  },
+  async 'expired coordinates are fetched again'(b, base) {
+    const sheet = fakeSheet([saved({ lat: null, lng: null, coordAt: '' })]);
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    await p.locator('.stations a').tap();
+    await p.waitForSelector('.pin');
+    assert.equal(await p.evaluate(() => window.__calls.location), 1);
+    return p;
+  },
+  async 'offline shows the last list with a notice; used-up quota is explained'(b, base) {
+    const sheet = fakeSheet([saved()]);
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    sheet.down = true;
+    await p.reload(); await p.waitForSelector('.notice.warn');
+    assert.equal(await p.locator('.stations a').count(), 1);
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', 'quota'); await p.locator('.search button').tap();
+    await p.waitForFunction(() => /무료 사용량/.test(document.querySelector('.error').textContent));
+    return p;
+  },
+  async 'deleting needs confirmation and removes the place'(b, base) {
+    const sheet = fakeSheet([saved()]);
+    const p = await open(b, base, { live: true, api: sheet.handle });
+    await p.locator('.stations a').tap(); await p.locator('.rows a').tap();
+    await p.locator('.manage button', { hasText: '삭제' }).tap();
+    assert.equal(sheet.places.length, 1);
+    await p.fill('#f-pass', 'fuji77'); await p.locator('.editor .danger').tap();
+    await p.waitForSelector('.home');
+    assert.equal(sheet.places.length, 0);
+    return p;
+  },
+};
+
+(async () => {
+  await new Promise(r => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const results = await Promise.all(Object.entries(tests).map(async ([name, run]) => {
+    try {
+      const page = await run(browser, base);
+      assert.deepEqual(page.errors, []);
+      return [true, name];
+    } catch (err) { return [false, name, err.message.split('\n').slice(0, 6).join('\n    ')]; }
+  }));
+  for (const [ok, name, why] of results) console.log(`${ok ? 'ok    ' : 'FAIL  '}${name}${why ? `\n    ${why}` : ''}`);
+  await browser.close();
+  server.close();
+  process.exit(results.every(r => r[0]) ? 0 : 1);
+})();
