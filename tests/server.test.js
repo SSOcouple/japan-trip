@@ -130,3 +130,7 @@ test('coordinates older than 29 days are erased, then can be refreshed', () => {
   s.post({ action: 'coords', passcode: 'fuji77', id: p.id, lat: 35.7, lng: 139.8 });
   assert.equal(s.get().places[0].lat, 35.7);
 });
+
+test('replacing every copy of the default text still gives a working passcode', () => {
+  assert.equal(code.split('여기에-비밀번호').length - 1, 1);
+});

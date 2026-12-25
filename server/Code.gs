@@ -58,7 +58,7 @@ function withLock_(work) {
 }
 
 function checkPasscode_(given) {
-  if (PASSCODE === '여기에-비밀번호' || !PASSCODE) return 'setup';
+  if (!PASSCODE || PASSCODE.indexOf('여기에') === 0) return 'setup';
   const cache = CacheService.getScriptCache();
   const tries = Number(cache.get('tries') || 0);
   if (tries >= MAX_TRIES) return 'locked';
