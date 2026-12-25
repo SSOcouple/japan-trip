@@ -44,6 +44,8 @@
 | Places API (New) | 장소 정보 (GetPlace) | 80 | 2,480 | 5,000 |
 | Places API (New) | 사진 (GetPhotoMedia) | 20 | 620 | 1,000 |
 
+무료 체험 계정에서는 한도를 바꿀 수 없습니다. 체험 중에는 카드로 청구되지 않으니 그대로 쓰고, **일반 계정으로 전환하는 날 바로** 위 한도를 거세요.
+
 한도를 다 쓰면 그날은 사진 대신 아이콘이 나오고, 검색은 다음 날 다시 됩니다. 요금표가 바뀔 수 있으니 [구글 요금표](https://developers.google.com/maps/billing-and-pricing/pricing)를 한 번 확인하세요.
 
 ## 5. 두 값 넣기
