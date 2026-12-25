@@ -5,7 +5,7 @@ export const CATEGORIES = [
   {
     id: 'food', name: '식당', icon: '🍽️', color: '#c0392b',
     subs: [
-      s('아부라소바', '🍜', [], /油そば|まぜそば|아부라소바|마제소바/),
+      s('아부라소바', '🍜', [], /油そば|まぜそば|아부라\s?소바|마제\s?소바|(abura|maze)\s?soba/i),
       s('라멘', '🍜', ['ramen_restaurant'], /ラーメン|らーめん|拉麺|中華そば|中華蕎麦|つけ麺|라멘|츠케멘|ramen/i),
       s('우동', '🍜', ['udon_noodle_restaurant', 'udon_restaurant'], /うどん|우동|udon/i),
       s('소바', '🍜', ['soba_noodle_restaurant', 'soba_restaurant'], /そば|蕎麦|소바/),

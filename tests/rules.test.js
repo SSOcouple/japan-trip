@@ -27,6 +27,11 @@ test('category is guessed from Google type, dish in the name, or label', () => {
   assert.deepEqual(guessCategory({ primaryType: 'discount_store', name: '돈키호테' }), { category: 'shop', sub: '할인점' });
 });
 
+test('names as Google really returns them', () => {
+  assert.equal(guessCategory({ primaryType: 'ramen_restaurant', name: 'Tokyo Abura Soba Hiroo Branch' }).sub, '아부라소바');
+  assert.equal(guessCategory({ primaryType: 'ramen_restaurant', name: '아부라 소바 시부야구미' }).sub, '아부라소바');
+});
+
 test('中華そば is ramen, not soba', () => {
   assert.equal(guessCategory({ primaryType: 'japanese_restaurant', name: '中華そば 青葉' }).sub, '라멘');
 });
@@ -51,6 +56,7 @@ test('every category and dish has an icon', () => {
 test('brand is the name without its branch', () => {
   assert.equal(guessBrand('이치란 도톤보리점'), '이치란');
   assert.equal(guessBrand('一蘭 道頓堀店 本館'), '一蘭');
+  assert.equal(guessBrand('Tokyo Abura Soba Hiroo Branch'), 'Tokyo Abura Soba');
   assert.equal(guessBrand('본점'), '본점');
   assert.equal(guessBrand('  오사카성 '), '오사카성');
 });

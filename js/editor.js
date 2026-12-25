@@ -91,7 +91,7 @@ export function openEditor({ place, remove, city, store, google, demo, sameBrand
       const near = nearestCity(c.lat, c.lng);
       const chain = looksLikeChain(found, i);
       form = details({
-        placeId: c.placeId, name: typed, city: near?.id ?? city ?? '', ...guessCategory(c),
+        placeId: c.placeId, name: typed, city: near?.id ?? city ?? '', ...guessCategory({ ...c, name: `${c.name} ${typed}` }),
         chain, brand: chain ? guessBrand(c.name) : '', lat: c.lat, lng: c.lng, coordAt: new Date().toISOString(),
       });
       confirm.replaceChildren(form.el);

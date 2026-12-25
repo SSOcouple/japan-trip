@@ -1,11 +1,14 @@
 const BRANCH = /(점|店|본관|별관|本館|別館|組|branch|store|shop)$/i;
+const BARE = /^(점|店|支店|branch|store|shop)$/i; // "Hiroo Branch"처럼 지점 이름이 앞 낱말에 있는 경우
 const tokens = name => String(name ?? '').normalize('NFKC').trim().split(/\s+/).filter(Boolean);
 const norm = brand => tokens(brand).join(' ').toLowerCase();
 
 /** "이치란 도톤보리점" -> "이치란" */
 export function guessBrand(name) {
   const t = tokens(name);
-  while (t.length > 1 && BRANCH.test(t.at(-1))) t.pop();
+  while (t.length > 1 && BRANCH.test(t.at(-1))) {
+    if (BARE.test(t.pop()) && t.length > 1) t.pop();
+  }
   return t.join(' ');
 }
 
