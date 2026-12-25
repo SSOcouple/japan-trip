@@ -45,7 +45,7 @@ const FAKE_GOOGLE = `(() => {
 })()`;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-async function open(browser, base, { live, api, width = 390, height = 844 } = {}) {
+async function open(browser, base, { live, api, width = 390, height = 844, wait = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
   await ctx.route(/fonts\.g|tile\.openstreetmap/, r => r.abort());
   // 시험은 실제 시트와 구글을 건드리지 않는다.
@@ -62,7 +62,7 @@ async function open(browser, base, { live, api, width = 390, height = 844 } = {}
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
   await page.goto(base);
-  await page.waitForSelector('.line');
+  if (wait) await page.waitForSelector('.line:not([aria-busy])');
   return page;
 }
 
@@ -86,9 +86,38 @@ const saved = (over = {}) => ({ id: 's1', placeId: 'A', name: '이치란', city:
 const text = (p, sel) => p.locator(sel).innerText();
 
 const tests = {
-  async 'the Japan map shows only cities with places, and opens a city'(b, base) {
+  async 'major cities and coloured prefectures are there before anything is saved'(b, base) {
+    const sheet = fakeSheet();
+    const pages = await Promise.all([320, 390, 1280].map(async width => {
+      const p = await open(b, base, { live: true, api: sheet.handle, width, height: 844 });
+      const seen = await p.locator('.sign-mini').evaluateAll(els => els.filter(e => e.style.visibility !== 'hidden').map(e => ({ name: e.innerText, ...e.getBoundingClientRect().toJSON() })));
+      for (const name of ['삿포로', '도쿄', '나고야', '교토', '오사카', '후쿠오카', '오키나와']) assert.ok(seen.some(s => s.name === name), `${name} missing at ${width}`);
+      for (const [i, a] of seen.entries()) for (const c of seen.slice(i + 1)) assert.ok(a.right <= c.left || c.right <= a.left || a.bottom <= c.top || c.bottom <= a.top, `${a.name} covers ${c.name} at ${width}`);
+      assert.ok(await p.evaluate(() => new Set([...document.querySelectorAll('.jp-land')].map(e => e.getAttribute('fill'))).size) >= 6);
+      assert.equal(await p.locator('.all-cities li').count(), 44);
+      return p;
+    }));
+    const p = pages[1];
+    await p.locator('.all-cities a', { hasText: '유후인' }).tap();
+    assert.equal(await text(p, '.sign h1'), '유후인');
+    assert.match(await text(p, '.places .empty'), /유후인에 저장한 장소가 없습니다/);
+    return p;
+  },
+  async 'cities show while the saved list is still loading'(b, base) {
+    const sheet = fakeSheet([saved()]);
+    let release; const gate = new Promise(r => { release = r; });
+    const p = await open(b, base, { live: true, wait: false, api: async r => { await gate; return sheet.handle(r); } });
+    await p.waitForSelector('.line[aria-busy]');
+    assert.ok(await p.locator('.sign-mini').count() > 10);
+    assert.ok(await p.locator('.dock .add').isDisabled());
+    release();
+    await p.waitForSelector('.stations a');
+    assert.ok(await p.locator('.dock .add').isEnabled());
+    return p;
+  },
+  async 'the Japan map counts saved places and opens a city'(b, base) {
     const p = await open(b, base);
-    assert.deepEqual(await p.locator('.sign-mini span').allInnerTexts(), ['삿포로', '도쿄', '교토', '오사카', '후쿠오카']);
+    assert.deepEqual(await p.locator('.sign-mini.has span').allInnerTexts(), ['삿포로', '도쿄', '교토', '오사카', '후쿠오카']);
     await p.locator('.sign-mini', { hasText: '오사카' }).tap();
     assert.equal(await text(p, '.sign h1'), '오사카');
     await p.waitForSelector('.pin');
@@ -97,8 +126,8 @@ const tests = {
     assert.deepEqual(await p.locator('.row-name').allInnerTexts(), ['돈키호테 도톤보리점']);
     await p.waitForFunction(() => document.querySelectorAll('.pin').length === 1);
     await p.locator('.band .next').tap();
-    await p.waitForFunction(() => document.querySelector('.sign h1').textContent === '후쿠오카');
-    assert.equal(await p.locator('.filters button[aria-pressed="true"]').innerText(), '전체1');
+    await p.waitForFunction(() => document.querySelector('.sign h1').textContent === '히로시마');
+    assert.equal(await p.locator('.filters button[aria-pressed="true"]').innerText(), '전체0');
     return p;
   },
   async 'a card opens from the list and from a pin, and the back button closes it'(b, base) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CITIES, cityById, nearestCity } from '../js/cities.js';
+import { PREFECTURES } from '../js/japan-shape.js';
 import { CATEGORIES, guessCategory, iconFor } from '../js/categories.js';
 import { guessBrand, findSameBrand, looksLikeChain } from '../js/franchise.js';
 
@@ -10,6 +11,15 @@ test('places land in the right city', () => {
   assert.equal(nearestCity(34.9671, 135.7727).id, 'kyoto');     // Fushimi Inari
   assert.equal(nearestCity(35.6329, 139.8804).id, 'tokyo');     // Disneyland
   assert.equal(nearestCity(30, 160), null);
+});
+
+test('each city takes the colour of its prefecture', () => {
+  assert.equal(PREFECTURES.length, 47);
+  const pref = id => PREFECTURES[cityById(id).pref - 1].name;
+  assert.deepEqual(['sapporo', 'hakone', 'karuizawa', 'kobe', 'beppu', 'ishigaki'].map(pref), ['홋카이도', '가나가와현', '나가노현', '효고현', '오이타현', '오키나와현']);
+  const bands = ['kyoto', 'osaka', 'nara', 'kobe'].map(id => cityById(id).band);
+  assert.equal(new Set(bands).size, 4, 'neighbours differ');
+  for (const c of CITIES) assert.match(c.band, /^#[0-9a-f]{6}$/);
 });
 
 test('city ids are unique and resolvable', () => {

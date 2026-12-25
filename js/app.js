@@ -16,7 +16,7 @@ const { store, google } = demo
       google: (await import('./google.js')).createGoogle(MAPS_KEY),
     };
 
-const state = { places: [], stale: false, filter: 'all', error: null };
+const state = { places: [], loading: true, stale: false, filter: 'all', error: null };
 const cityOrder = new Map(CITIES.map((c, i) => [c.id, i]));
 
 export function toast(text) {
@@ -36,6 +36,12 @@ function cities() {
     .sort((a, b) => cityOrder.get(a.city.id) - cityOrder.get(b.city.id));
 }
 
+// 지도와 앞뒤 도시: 주요 도시에 저장한 장소가 있는 도시를 더한 것
+function shownCities(also) {
+  const counts = new Map(cities().map(e => [e.city.id, e.count]));
+  return CITIES.filter(c => c.major || counts.has(c.id) || c.id === also).map(city => ({ city, count: counts.get(city.id) ?? 0 }));
+}
+
 function route() {
   const [, page, city, place] = location.hash.split('/').map(decodeURIComponent);
   return page === 'city' && cityById(city) ? { city, place } : {};
@@ -52,7 +58,7 @@ const notice = (home = true) => [
   state.stale && h('p', { class: 'notice warn' }, '연결이 안 되어 마지막으로 본 목록을 보여줍니다.'),
 ];
 
-const addButton = city => h('button', { type: 'button', class: 'add', onclick: () => edit({ city }) }, '장소 추가');
+const addButton = city => h('button', { type: 'button', class: 'add', disabled: state.loading, onclick: () => edit({ city }) }, '장소 추가');
 
 /* ---------- 일본 지도 ---------- */
 
@@ -65,18 +71,21 @@ function renderHome() {
   app.replaceChildren(
     h('section', { class: 'home-map' },
       h('header', { class: 'home-head' }, h('h1', {}, '일본 여행 지도')),
-      japanMap(entries)),
-    h('section', { class: 'line' },
+      japanMap(shownCities())),
+    h('section', { class: 'line', 'aria-busy': state.loading && 'true' },
       ...notice(),
       state.error && h('div', { class: 'empty' }, h('p', {}, messageFor(state.error)), h('button', { type: 'button', class: 'plain', onclick: start }, '다시 불러오기')),
-      !state.error && !entries.length && h('div', { class: 'empty' }, h('p', {}, '아직 저장한 장소가 없습니다. 가고 싶은 가게 이름을 넣어보세요.')),
-      h('ol', { class: 'stations' }, entries.map(({ city, places }) => h('li', { style: { '--band': REGIONS[city.region].color } },
+      !state.error && !entries.length && h('div', { class: 'empty' }, h('p', {}, state.loading ? '저장한 장소를 불러오는 중입니다.' : '아직 저장한 장소가 없습니다. 도시를 고르거나 가게 이름을 넣어보세요.')),
+      h('ol', { class: 'stations' }, entries.map(({ city, places }) => h('li', { style: { '--band': city.band } },
         h('a', { href: `#/city/${city.id}` },
           h('span', { class: 'st-name' }, city.name), h('span', { class: 'st-ja', lang: 'ja' }, city.ja),
           h('span', { class: 'st-counts' }, CATEGORIES.map(c => {
             const n = places.filter(p => p.category === c.id).length;
             return n > 0 && h('span', {}, h('span', { role: 'img', 'aria-label': c.name }, c.icon), String(n));
-          }))))))),
+          })))))),
+      h('div', { class: 'all-cities' }, h('h2', {}, '모든 도시'),
+        Object.entries(REGIONS).map(([region, name]) => h('section', {}, h('h3', {}, name),
+          h('ul', {}, CITIES.filter(c => c.region === region).map(c => h('li', {}, h('a', { href: `#/city/${c.id}`, style: { '--band': c.band } }, c.name)))))))),
     h('div', { class: 'dock' }, addButton()));
 }
 
@@ -98,11 +107,10 @@ function visible(city) {
 }
 
 function sign(city) {
-  const line = cities().map(e => e.city);
-  if (!line.includes(city)) line.push(city);
+  const line = shownCities(city.id).map(e => e.city);
   const i = line.indexOf(city);
   const side = (c, cls) => (c ? h('a', { href: `#/city/${c.id}`, class: cls }, c.name) : h('span', { class: cls }));
-  return h('header', { class: 'sign', style: { '--band': REGIONS[city.region].color } },
+  return h('header', { class: 'sign', style: { '--band': city.band } },
     h('a', { class: 'back', href: '#/', 'aria-label': '일본 지도로 돌아가기' }, '일본 지도'),
     h('h1', {}, city.name),
     h('p', {}, h('span', { lang: 'ja' }, city.ja), h('span', { lang: 'en' }, city.en)),
@@ -133,7 +141,7 @@ function renderCity(id, placeId) {
             h('span', { class: 'row-name' }, p.name),
             h('span', { class: 'row-kind' }, p.sub || categoryById(p.category)?.name),
             p.chain && h('span', { class: 'tag' }, '지점 여러 곳')))))
-        : h('p', { class: 'empty' }, `${city.name}에 저장한 장소가 없습니다.`)),
+        : h('p', { class: 'empty' }, state.loading ? '저장한 장소를 불러오는 중입니다.' : `${city.name}에 저장한 장소가 없습니다.`)),
     h('div', { class: 'dock' }, addButton(id)));
   app.querySelector('.places').scrollTop = scroll;
 
@@ -278,7 +286,10 @@ function go(hash) {
 
 async function start() {
   state.error = null;
+  state.loading = true;
+  render(); // 목록을 기다리는 동안에도 지도와 도시는 바로 보여준다
   try { Object.assign(state, await store.list()); } catch (err) { state.error = err; }
+  state.loading = false;
   render();
 }
 
