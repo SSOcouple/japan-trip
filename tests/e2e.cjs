@@ -53,7 +53,7 @@ async function open(browser, base, { live, api, width = 390, height = 844, wait 
   await ctx.route(/fonts\.g|tile\.openstreetmap/, r => r.abort());
   // 시험은 실제 시트와 구글을 건드리지 않는다.
   const [key, url] = live ? ['k', 'https://script.test/exec'] : ['', ''];
-  await ctx.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const MAPS_KEY='${key}'; export const API_URL='${url}';` }));
+  await ctx.route('**/js/config.js*', r => r.fulfill({ contentType: 'text/javascript', body: `export const MAPS_KEY='${key}'; export const API_URL='${url}';` }));
   if (live) {
     await ctx.route('https://maps.googleapis.com/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE }));
     await ctx.route('https://photo.test/ok.png', r => r.fulfill({ contentType: 'image/png', body: PNG }));
@@ -63,6 +63,8 @@ async function open(browser, base, { live, api, width = 390, height = 844, wait 
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   page.errors = [];
+  page.plain = [];
+  page.on('request', r => { if (r.url().startsWith(base) && /\.(js|css)$/.test(r.url()) && !r.url().includes('/vendor/')) page.plain.push(r.url()); });
   page.on('pageerror', e => page.errors.push(e.message));
   await page.goto(base);
   if (wait) await page.waitForSelector('.line:not([aria-busy])');
@@ -173,7 +175,7 @@ const tests = {
   async 'adding by name fills in the kind and city'(b, base) {
     const p = await open(b, base);
     await look(p, '도쿄 타워');
-    assert.match(await text(p, '.found li'), /도쿄 타워[\s\S]*도쿄 · 전망대/);
+    assert.match(await text(p, '.found li'), /도쿄 타워[\s\S]*명소[\s\S]*전망대 · 도쿄/);
     assert.equal(await p.locator('#f-name').count(), 0, 'details stay folded');
     await p.locator('.found button', { hasText: '고치기' }).tap();
     assert.equal(await p.inputValue('#f-city'), 'tokyo');
@@ -214,10 +216,13 @@ const tests = {
     assert.match(await text(p, '.error'), /이름 모를 곳: 식당, 상점, 명소 중에서/);
     assert.equal(sheet.places.length, 1, 'nothing is saved before the gap is filled');
     await p.locator('.kinds label', { hasText: '명소' }).tap();
+    await p.locator('.found button', { hasText: '접기' }).tap();
+    await p.locator('.found-head select').selectOption('공원');
     await p.locator('.editor .primary').tap();
     await p.waitForSelector('dialog', { state: 'detached' });
     assert.deepEqual(sheet.places.map(x => x.name).sort(), ['난바', '도쿄 타워', '이름 모를 곳', '이치란 도톤보리점']);
     assert.equal(sheet.places.find(x => x.name === '도쿄 타워').link, 'https://example.com/t');
+    assert.equal(sheet.places.find(x => x.name === '이름 모를 곳').sub, '공원');
     await p.waitForSelector('.home');
     assert.equal(await p.locator('.stations a').count(), 2);
     return p;
@@ -263,6 +268,7 @@ const tests = {
     await look(p, '이치란');
     await p.locator('.found button', { hasText: '다른 후보 1곳' }).tap();
     assert.equal(await p.locator('.candidates label').count(), 2, 'places in Korea are left out');
+    assert.match(await text(p, '.candidates label >> nth=0'), /식당[\s\S]*라멘 · 오사카/);
     await p.locator('.candidates label', { hasText: '난바점' }).tap();
     await p.locator('.candidates label', { hasText: '도톤보리' }).tap();
     assert.equal(await p.inputValue('#f-brand'), '이치란');
@@ -360,6 +366,7 @@ const tests = {
     try {
       const page = await run(browser, base);
       assert.deepEqual(page.errors, []);
+      assert.deepEqual(page.plain, [], 'every file carries its version');
       return [true, name];
     } catch (err) { return [false, name, err.message.split('\n').slice(0, 6).join('\n    ')]; }
   }));

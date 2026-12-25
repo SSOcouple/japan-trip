@@ -117,12 +117,12 @@ export function openAdder({ city, places, store, google, demo, onSaved, onDone, 
         h('div', { class: 'found-actions' }, h('button', { type: 'button', onclick: () => { rows = rows.filter(r => r !== row); names.value = [names.value, `${row.typed} ${row.link}`.trim()].filter(Boolean).join('\n'); update(); names.focus(); } }, '다시 적기'))), drop];
     }
     const c = row.found[row.index];
-    const kind = v.sub || categoryById(v.category)?.name || '종류 모름';
     const choose = (choice, label) => h('button', { type: 'button', onclick: () => { row.choice = choice; update(); } }, label);
     return [
       h('span', { class: 'chip', 'aria-hidden': 'true', style: { '--c': categoryById(v.category)?.color ?? '#8a97a8' } }, iconFor(v.category, v.sub)),
       h('div', {}, h('b', {}, v.name || row.typed),
-        h('p', { class: 'found-kind' }, `${cityById(v.city)?.name ?? '도시 모름'} · ${kind}`),
+        kindLine(v.city, v.category, v.sub),
+        !v.sub && v.category && opened !== row && subPicker(row),
         h('p', { class: 'hint' }, `${c.name}, ${c.address}`),
         status.text && say(status.text), row.failed && say(row.failed, 'error'),
         status.replace && say(`'${status.replace.name}' 대신 저장합니다.`),
@@ -130,6 +130,23 @@ export function openAdder({ city, places, store, google, demo, onSaved, onDone, 
           status.kind === 'brand' && [status.same && choose('replace', '이 지점으로 바꾸기'), choose('separate', '다른 가게로 추가')].filter(Boolean),
           h('button', { type: 'button', 'aria-expanded': String(opened === row), onclick: () => toggle(row) }, opened === row ? '접기' : row.found.length > 1 ? `고치기 (다른 후보 ${row.found.length - 1}곳)` : '고치기'))),
       drop];
+  }
+
+  const kindLine = (cityId, category, sub) => h('p', { class: 'found-kind' },
+    h('span', { class: 'kind-cat', style: { '--c': categoryById(category)?.color ?? '#55637a' } }, categoryById(category)?.name ?? '종류 모름'),
+    [sub, cityById(cityId)?.name ?? '도시 모름'].filter(Boolean).join(' · '));
+
+  function candidateKind(c, typed) {
+    const { category, sub } = guessCategory({ ...c, name: `${c.name} ${typed}` });
+    return kindLine(nearestCity(c.lat, c.lng)?.id, category, sub);
+  }
+
+  // 구글이 세부 종류를 모르는 곳은 펼치지 않고 바로 고를 수 있게 한다.
+  function subPicker(row) {
+    const select = h('select', { 'aria-label': `${row.typed} 세부 종류` }, h('option', { value: '' }, '세부 종류 고르기 (선택)'),
+      categoryById(row.v.category).subs.map(s => h('option', { value: s.name }, `${s.icon} ${s.name}`)));
+    select.onchange = () => { row.v.sub = select.value; update(); };
+    return select;
   }
 
   function toggle(row, open = opened !== row) {
@@ -147,7 +164,7 @@ export function openAdder({ city, places, store, google, demo, onSaved, onDone, 
     row.panel.hidden = false;
     row.panel.replaceChildren(...[row.found.length > 1 && h('fieldset', { class: 'candidates' }, h('legend', {}, '맞는 곳을 골라주세요'), row.found.map((c, i) => h('label', {},
       h('input', { type: 'radio', name: 'candidate', checked: i === row.index, onchange: () => { pick(row, i); fillPanel(row); update(); } }),
-      h('span', {}, h('b', {}, c.name), h('small', {}, c.address))))), form.el].filter(Boolean));
+      h('span', {}, h('b', {}, c.name), candidateKind(c, row.typed), h('small', {}, c.address))))), form.el].filter(Boolean));
   }
 
   /* ---------- 저장 ---------- */
