@@ -48,8 +48,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 async function open(browser, base, { live, api, width = 390, height = 844 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
   await ctx.route(/fonts\.g|tile\.openstreetmap/, r => r.abort());
+  // 시험은 실제 시트와 구글을 건드리지 않는다.
+  const [key, url] = live ? ['k', 'https://script.test/exec'] : ['', ''];
+  await ctx.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const MAPS_KEY='${key}'; export const API_URL='${url}';` }));
   if (live) {
-    await ctx.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "export const MAPS_KEY='k'; export const API_URL='https://script.test/exec';" }));
     await ctx.route('https://maps.googleapis.com/**', r => r.fulfill({ contentType: 'text/javascript', body: FAKE_GOOGLE }));
     await ctx.route('https://photo.test/ok.png', r => r.fulfill({ contentType: 'image/png', body: PNG }));
     await ctx.route('https://photo.test/broken.png', r => r.fulfill({ status: 429, body: '' }));
