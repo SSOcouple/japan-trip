@@ -75,10 +75,11 @@ export function openEditor({ place, remove, city, store, google, demo, sameBrand
       try {
         const found = await google.search(text);
         results.replaceChildren(found.length
-          ? h('fieldset', { class: 'candidates' }, h('legend', {}, '맞는 곳을 골라주세요'), found.map((c, i) => h('label', {},
-              h('input', { type: 'radio', name: 'candidate', onchange: () => choose(found, i, text) }),
+          ? h('fieldset', { class: 'candidates' }, h('legend', {}, found.length > 1 ? '맞는 곳을 골라주세요' : '이곳이 맞는지 확인해 주세요'), found.map((c, i) => h('label', {},
+              h('input', { type: 'radio', name: 'candidate', checked: found.length === 1, onchange: () => choose(found, i, text) }),
               h('span', {}, h('b', {}, c.name), h('small', {}, c.address)))))
           : h('p', { class: 'hint' }, '찾지 못했습니다. 동네 이름을 붙이거나 일본어 이름으로 찾아보세요.'));
+        if (found.length === 1) choose(found, 0, text); // 한 곳뿐이면 바로 채운다
       } catch (err) {
         results.replaceChildren();
         fail(err);

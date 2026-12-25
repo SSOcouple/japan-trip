@@ -137,13 +137,25 @@ const tests = {
     const p = await open(b, base);
     await p.locator('.dock .add').tap();
     await p.fill('#f-query', '도쿄 타워'); await p.locator('.search button').tap();
-    await p.locator('.candidates label', { hasText: '도쿄 타워' }).tap();
+    await p.waitForSelector('.candidates');
+    if (await p.locator('.candidates label').count() > 1) await p.locator('.candidates label', { hasText: '도쿄 타워' }).tap();
     assert.equal(await p.inputValue('#f-city'), 'tokyo');
     assert.equal(await p.inputValue('#f-sub'), '전망대');
     await p.fill('#f-name', '<img src=x onerror=alert(1)>');
     await p.locator('.editor .primary').tap();
     assert.equal(await text(p, '.card h2'), '<img src=x onerror=alert(1)>');
     assert.equal(await p.locator('.card h2 img').count(), 0);
+    return p;
+  },
+  async 'a single match is filled in without picking'(b, base) {
+    const p = await open(b, base);
+    await p.locator('.dock .add').tap();
+    await p.fill('#f-query', '타워'); await p.locator('.search button').tap();
+    await p.waitForSelector('#f-name');
+    assert.equal(await p.locator('.candidates input:checked').count(), 1);
+    await p.locator('.editor .primary').tap();
+    await p.waitForSelector('.card');
+    assert.equal(await text(p, '.sign h1'), '도쿄');
     return p;
   },
   async 'a pasted link asks for the name and is kept as the source'(b, base) {

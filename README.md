@@ -10,7 +10,7 @@
 
 1. 저장소의 **Settings > Pages**로 갑니다.
 2. Source는 **Deploy from a branch**, Branch는 **main**과 **/(root)** 를 고르고 **Save**를 누릅니다.
-3. 잠시 뒤 `https://깃허브아이디.github.io/저장소이름/` 에서 열립니다.
+3. 잠시 뒤 https://ssocouple.github.io/japan-trip/ 에서 열립니다.
 
 ## 2. 장소를 저장할 구글 시트
 
@@ -30,7 +30,7 @@
 2. **API 및 서비스 > 라이브러리**에서 **Maps JavaScript API**와 **Places API (New)** 를 사용 설정합니다.
 3. **사용자 인증 정보 > 사용자 인증 정보 만들기 > API 키**로 키를 만듭니다.
 4. 키를 눌러 두 가지를 제한합니다. 키는 페이지에 공개되므로 꼭 필요합니다.
-   - 애플리케이션 제한: **웹사이트**, `https://깃허브아이디.github.io/*`
+   - 애플리케이션 제한: **웹사이트**, `https://ssocouple.github.io/*`
    - API 제한: **Maps JavaScript API**, **Places API (New)**
 
 ## 4. 요금이 나오지 않게 하루 한도 걸기
