@@ -92,7 +92,7 @@ const text = (p, sel) => p.locator(sel).innerText();
 const look = async (p, names) => {
   await p.locator('.dock .add').tap();
   await p.fill('#f-query', names); await p.locator('.search button').tap();
-  await p.waitForFunction(() => document.querySelector('.found li') && !document.querySelector('.search button').disabled);
+  await p.waitForFunction(() => document.querySelector('.found:not([hidden])') && !document.querySelector('.search button').disabled);
 };
 
 const tests = {
@@ -175,7 +175,7 @@ const tests = {
   async 'adding by name fills in the kind and city'(b, base) {
     const p = await open(b, base);
     await look(p, '도쿄 타워');
-    assert.match(await text(p, '.found li'), /도쿄 타워[\s\S]*명소[\s\S]*전망대 · 도쿄/);
+    assert.match(await text(p, '.found'), /도쿄 타워[\s\S]*명소[\s\S]*전망대 · 도쿄/);
     assert.equal(await p.locator('#f-name').count(), 0, 'details stay folded');
     await p.locator('.found button', { hasText: '고치기' }).tap();
     assert.equal(await p.inputValue('#f-city'), 'tokyo');
@@ -198,33 +198,38 @@ const tests = {
     const p = await open(b, base);
     await p.locator('.dock .add').tap();
     await p.fill('#f-query', 'https://www.instagram.com/p/abc/'); await p.locator('.search button').tap();
-    assert.match(await text(p, '.search'), /가게 이름을 적어주세요/);
+    assert.match(await text(p, '.editor-body'), /가게 이름을 적어주세요/);
     await p.fill('#f-query', '타워'); await p.locator('.search button').tap();
     await p.locator('.found button', { hasText: '고치기' }).tap();
     assert.equal(await p.inputValue('#f-link'), 'https://www.instagram.com/p/abc/');
     return p;
   },
-  async 'many names are saved at once, and only the unclear ones ask for anything'(b, base) {
+  async 'one place is saved at a time, and changing the name drops the last result'(b, base) {
     const sheet = fakeSheet([saved({ id: 's9', placeId: 'B', name: '난바', chain: false, brand: '' })]);
     const p = await open(b, base, { live: true, api: sheet.handle });
-    await look(p, '1. 도쿄 타워 https://example.com/t\n- 이치란 도톤보리점\n없는 가게\n이치란 난바점\n이름 모를 곳');
-    assert.equal(await p.locator('.found li').count(), 5);
-    assert.match(await p.locator('.found li').nth(2).innerText(), /찾지 못했습니다/);
-    assert.match(await p.locator('.found li').nth(3).innerText(), /이미 저장된 장소/);
-    assert.equal(await text(p, '.editor .primary'), '3곳 저장');
+    await look(p, '도쿄 타워');
+    assert.equal(await text(p, '.editor .primary'), '저장');
+    await p.fill('#f-query', '없는 가게');
+    assert.ok(await p.locator('.found').isHidden());
+    assert.ok(await p.locator('.editor .primary').isDisabled(), 'the old result cannot be saved under a new name');
+    await p.locator('.search button').tap();
+    await p.waitForFunction(() => /찾지 못했습니다/.test(document.querySelector('.editor-body').textContent));
+    await p.fill('#f-query', '이치란 난바점'); await p.locator('.search button').tap();
+    await p.waitForSelector('.found-note');
+    assert.match(await text(p, '.found-note'), /이미 저장된 장소/);
+    assert.ok(await p.locator('.editor .primary').isDisabled());
+    await p.fill('#f-query', '이름 모를 곳 https://example.com/t'); await p.press('#f-query', 'Enter');
+    await p.waitForSelector('.found:not([hidden])');
     await p.fill('#f-pass', 'fuji77'); await p.locator('.editor .primary').tap();
-    assert.match(await text(p, '.error'), /이름 모를 곳: 식당, 상점, 명소 중에서/);
+    assert.match(await text(p, '.editor-body > .error'), /식당, 상점, 명소 중에서/);
     assert.equal(sheet.places.length, 1, 'nothing is saved before the gap is filled');
     await p.locator('.kinds label', { hasText: '명소' }).tap();
     await p.locator('.found button', { hasText: '접기' }).tap();
     await p.locator('.found-head select').selectOption('공원');
     await p.locator('.editor .primary').tap();
-    await p.waitForSelector('dialog', { state: 'detached' });
-    assert.deepEqual(sheet.places.map(x => x.name).sort(), ['난바', '도쿄 타워', '이름 모를 곳', '이치란 도톤보리점']);
-    assert.equal(sheet.places.find(x => x.name === '도쿄 타워').link, 'https://example.com/t');
-    assert.equal(sheet.places.find(x => x.name === '이름 모를 곳').sub, '공원');
-    await p.waitForSelector('.home');
-    assert.equal(await p.locator('.stations a').count(), 2);
+    await p.waitForSelector('.card');
+    const { name, sub, link } = sheet.places[1];
+    assert.deepEqual([sheet.places.length, name, sub, link], [2, '이름 모를 곳', '공원', 'https://example.com/t']);
     return p;
   },
   async 'the passcode is asked once per device'(b, base) {
@@ -242,23 +247,6 @@ const tests = {
     await p.locator('.editor .primary').tap();
     await p.waitForSelector('dialog', { state: 'detached' });
     assert.equal(sheet.places.length, 2);
-    return p;
-  },
-  async 'places that fail to save stay on the list to try again'(b, base) {
-    const sheet = fakeSheet();
-    let broken = true;
-    const p = await open(b, base, { live: true, api: r => {
-      const body = r.request().postData() ?? '';
-      return broken && body.includes('"add"') && body.includes('도쿄 타워') ? r.abort() : sheet.handle(r);
-    } });
-    await look(p, '도쿄 타워\n이치란 난바');
-    await p.fill('#f-pass', 'fuji77'); await p.locator('.editor .primary').tap();
-    await p.waitForFunction(() => /일부를 저장하지 못했습니다/.test(document.querySelector('.editor-body > .error').textContent));
-    assert.deepEqual(await p.locator('.found b').allInnerTexts(), ['도쿄 타워']);
-    broken = false;
-    await p.locator('.editor .primary').tap();
-    await p.waitForSelector('.card');
-    assert.deepEqual(sheet.places.map(x => x.name), ['이치란 난바', '도쿄 타워']);
     return p;
   },
   async 'wrong passcode keeps what was typed, the right one saves'(b, base) {
@@ -285,7 +273,7 @@ const tests = {
     assert.ok(!stored.includes('도톤보리점') && !stored.includes('일본 오사카'), 'Google name and address are not stored');
     return p;
   },
-  async 'a second branch in the same city is left out unless chosen'(b, base) {
+  async 'a second branch in the same city needs a choice'(b, base) {
     const sheet = fakeSheet([saved()]);
     const p = await open(b, base, { live: true, api: sheet.handle });
     await look(p, '이치란 난바');

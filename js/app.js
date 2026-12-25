@@ -268,14 +268,11 @@ const keep = (place, replaced) => { state.places = [...state.places.filter(p => 
 function add(city) {
   openAdder({
     ...common, city,
-    onSaved(items) { for (const { place, replaced } of items) keep(place, replaced); },
-    onDone(items) {
-      const [first] = items.map(x => x.place);
-      const oneCity = items.every(x => x.place.city === first.city);
-      toast(items.length > 1 ? `${items.length}곳을 추가했습니다` : `${cityById(first.city).name}에 추가했습니다`);
-      go(items.length === 1 ? `#/city/${first.city}/${encodeURIComponent(first.id)}` : oneCity ? `#/city/${first.city}` : '#/');
+    onSaved(saved, replaced) {
+      keep(saved, replaced);
+      toast(`${cityById(saved.city).name}에 추가했습니다`);
+      go(`#/city/${saved.city}/${encodeURIComponent(saved.id)}`);
     },
-    onClose: render, // 일부만 저장하고 닫아도 저장한 곳이 보이게 한다
   });
 }
 

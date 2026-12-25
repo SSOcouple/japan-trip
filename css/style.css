@@ -148,12 +148,10 @@ button:disabled { opacity: .45; cursor: default; }
 .field label, legend { font-weight: 700; padding: 0; }
 .field input, .field select { width: 100%; min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid #8a97a8; border-radius: 6px; background: #fff; font-size: 16px; }
 .hint { font-size: 14px; color: var(--soft); }
-.field textarea { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #8a97a8; border-radius: 6px; background: #fff; color: inherit; font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
-.search > .hint:empty { display: none; }
-.found { display: grid; }
-.found:empty { display: none; }
-.found > li { border-top: 1px solid var(--line); padding: 14px 0 10px; }
-.found-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; gap: 12px; align-items: start; }
+.search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.hint:empty { display: none; }
+.found { border-top: 1px solid var(--line); padding-top: 16px; }
+.found-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; }
 .found-head .chip { grid-row: auto; border-color: var(--c, var(--line)); }
 .found-head b { font-size: 17px; }
 .found-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 3px 0; font-weight: 500; }
@@ -161,7 +159,6 @@ button:disabled { opacity: .45; cursor: default; }
 .found-note { margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: #fff3d6; font-size: 14px; }
 .found-actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
 .found-actions button { border: 0; background: none; min-height: 44px; padding: 0; text-decoration: underline; text-underline-offset: 3px; font-size: 15px; }
-.drop { border: 0; background: none; width: 44px; height: 44px; margin-top: -8px; font-size: 22px; color: var(--soft); }
 .found-panel { display: grid; gap: 16px; padding: 14px; margin: 6px 0 8px; background: var(--wash); border-radius: 6px; }
 .candidates legend, .kinds legend { margin-bottom: 6px; }
 .candidates label { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 11px 4px; border-top: 1px solid var(--line); align-items: start; }
@@ -180,7 +177,7 @@ button:disabled { opacity: .45; cursor: default; }
 .conflict { background: #fff3d6; border-radius: 6px; padding: 14px; display: grid; gap: 12px; }
 .conflict div { display: grid; gap: 8px; }
 
-#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(90px + var(--safe-b)); transform: translateX(-50%); padding: 10px 18px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 500; opacity: 0; visibility: hidden; transition: opacity .2s; max-width: calc(100% - 32px); }
+#toast { position: fixed; z-index: 60; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); pointer-events: none; padding: 10px 18px; border-radius: 6px; background: var(--ink); color: #fff; font-weight: 500; opacity: 0; visibility: hidden; transition: opacity .2s; max-width: calc(100% - 32px); }
 #toast.on { opacity: 1; visibility: visible; }
 
 @media (max-height: 640px) and (max-width: 859px) {
@@ -206,6 +203,6 @@ button:disabled { opacity: .45; cursor: default; }
   .card { inset: 20px 20px auto auto; width: 380px; max-height: calc(100dvh - 40px); border-radius: 10px; box-shadow: 0 6px 28px rgb(20 35 59 / .28); }
   .photo { height: 230px; }
   .editor { width: 520px; height: auto; max-height: min(860px, calc(100dvh - 48px)); margin: auto; border-radius: 10px; }
-  #toast { bottom: 32px; }
+  #toast { top: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

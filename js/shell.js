@@ -2,8 +2,8 @@ import { h } from './dom.js';
 import { messageFor } from './messages.js';
 
 /** 추가, 수정, 삭제 창이 함께 쓰는 틀: 닫기, 오류 문구, 비밀번호 */
-export function openShell(title, store, onClose) {
-  const dialog = h('dialog', { class: 'editor', 'aria-label': title, onclose: () => { dialog.remove(); onClose?.(); } });
+export function openShell(title, store) {
+  const dialog = h('dialog', { class: 'editor', 'aria-label': title, onclose: () => dialog.remove() });
   const error = h('p', { class: 'error', role: 'alert' });
   const passcode = h('input', { type: 'password', id: 'f-pass', autocomplete: 'current-password' });
   const passBox = h('div', { class: 'field', hidden: store.hasPasscode }, h('label', { for: 'f-pass' }, '비밀번호'), passcode,
