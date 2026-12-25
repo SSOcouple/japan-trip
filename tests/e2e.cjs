@@ -95,7 +95,7 @@ const tests = {
     assert.deepEqual(await p.locator('.row-name').allInnerTexts(), ['돈키호테 도톤보리점']);
     await p.waitForFunction(() => document.querySelectorAll('.pin').length === 1);
     await p.locator('.band .next').tap();
-    assert.equal(await text(p, '.sign h1'), '후쿠오카');
+    await p.waitForFunction(() => document.querySelector('.sign h1').textContent === '후쿠오카');
     assert.equal(await p.locator('.filters button[aria-pressed="true"]').innerText(), '전체1');
     return p;
   },
